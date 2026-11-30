@@ -20,11 +20,18 @@ try {
 let playAgain = true;
 
 while (playAgain) {
-  const number = Math.floor(Math.random() * 10) + 1;
   const playerName = prompt("Mis on sinu nimi?")?.trim() || "Mängija";
+  let maxNumber = Number(prompt("Vali suurim võimalik number (2–1000):") || 10);
+
+  while (!Number.isInteger(maxNumber) || maxNumber < 2 || maxNumber > 1000) {
+    console.log("Sisesta täisarv vahemikus 2–1000.");
+    maxNumber = Number(prompt("Vali suurim võimalik number (2–1000):") || 10);
+  }
+
+  const number = Math.floor(Math.random() * maxNumber) + 1;
   let score = 10;
 
-  console.log(`${playerName}, arva ära number vahemikus 1–10!`);
+  console.log(`${playerName}, arva ära number vahemikus 1–${maxNumber}!`);
 
   while (true) {
     const input = prompt("Sisesta number:");
@@ -36,8 +43,8 @@ while (playAgain) {
 
     const guess = Number(input);
 
-    if (!Number.isInteger(guess) || guess < 1 || guess > 10) {
-      console.log("Sisesta täisarv vahemikus 1–10!");
+    if (!Number.isInteger(guess) || guess < 1 || guess > maxNumber) {
+      console.log(`Sisesta täisarv vahemikus 1–${maxNumber}!`);
     } else if (guess < number) {
       score--;
       console.log("Number on suurem!");

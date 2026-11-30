@@ -4,6 +4,6 @@ Arva ära juhuslik arv mängija valitud vahemikus. Alustad 10 punktiga ning iga 
 
 ## Käivitamine
 
-Ava `index.html` veebilehitsejas ja arva ära arv vahemikus 1–10. Skoorid salvestatakse sama veebilehitseja kohalikku salvestusse.
+Ava `index.html` veebilehitsejas ja alusta mängu. Enne algust vali ülempiir vahemikus 2–1000; salajane arv valitakse vahemikust 1 kuni ülempiirini. Skoorid salvestatakse sama veebilehitseja kohalikku salvestusse.
 
 `index.ts` on käsureal töötav TypeScripti variant. Selle skoorid salvestatakse kohalikku faili `skoorid.json`; see fail on Gitist välja jäetud, sest sisaldab mängijate nimesid ja tulemusi.
