@@ -1,14 +1,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { calculateScore } from "./receiver/worker/scoring.js";
 
 type PlayerScore = {
   name: string;
   score: number;
+  maxNumber: number;
+  wrongGuesses: number;
 };
 
 let savedScores: PlayerScore[] = [];
 
 try {
-  const storedScores = readFileSync("skoorid.json", "utf8");
+  const storedScores = readFileSync("skoorid-v2.json", "utf8");
   savedScores = JSON.parse(storedScores) as PlayerScore[];
   if (!Array.isArray(savedScores)) {
     savedScores = [];
@@ -29,7 +32,9 @@ while (playAgain) {
   }
 
   const number = Math.floor(Math.random() * maxNumber) + 1;
-  let score = 10;
+  let score = 0;
+  let wrongGuesses = 0;
+  let won = false;
 
   console.log(`${playerName}, arva ära number vahemikus 1–${maxNumber}!`);
 
@@ -46,12 +51,14 @@ while (playAgain) {
     if (!Number.isInteger(guess) || guess < 1 || guess > maxNumber) {
       console.log(`Sisesta täisarv vahemikus 1–${maxNumber}!`);
     } else if (guess < number) {
-      score--;
-      console.log("Number on suurem!");
+      wrongGuesses++;
+      console.log(`Number on suurem! Võimalik skoor: ${calculateScore(maxNumber, wrongGuesses)}`);
     } else if (guess > number) {
-      score--;
-      console.log("Number on väiksem!");
+      wrongGuesses++;
+      console.log(`Number on väiksem! Võimalik skoor: ${calculateScore(maxNumber, wrongGuesses)}`);
     } else {
+      score = calculateScore(maxNumber, wrongGuesses);
+      won = true;
       console.log("Õige!");
       break;
     }
@@ -62,16 +69,18 @@ while (playAgain) {
     (player) => player.name.trim().toLowerCase() === playerName.toLowerCase(),
   );
 
-  if (existingPlayerIndex >= 0) {
+  if (won && existingPlayerIndex >= 0) {
     if (score > savedScores[existingPlayerIndex].score) {
-      savedScores[existingPlayerIndex].score = score;
+      savedScores[existingPlayerIndex] = { name: playerName, score, maxNumber, wrongGuesses };
     }
-  } else {
-    savedScores.push({ name: playerName, score });
+  } else if (won) {
+    savedScores.push({ name: playerName, score, maxNumber, wrongGuesses });
   }
 
-  writeFileSync("skoorid.json", JSON.stringify(savedScores, null, 2), "utf8");
-  console.log("Skoor salvestati.");
+  if (won) {
+    writeFileSync("skoorid-v2.json", JSON.stringify(savedScores, null, 2), "utf8");
+    console.log("Skoor salvestati.");
+  }
 
   console.log("Edetabel:");
   [...savedScores]

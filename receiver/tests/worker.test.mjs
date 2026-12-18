@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { validateScore } from "../worker/index.js";
+import worker, { validateScore, validateWeightedScore } from "../worker/index.js";
+import { calculateScore } from "../worker/scoring.js";
+
+test("weighted scoring and validation", () => {
+  assert.equal(calculateScore(1000, 0), 1000);
+  assert.equal(calculateScore(1000, 1), 900);
+  assert.equal(calculateScore(1000, 10), 0);
+  assert.equal(calculateScore(1000, 100), 0);
+  assert.equal(calculateScore(10, 1), 8);
+  assert.ok(validateWeightedScore({ name: "Alice", score: 900, maxNumber: 1000, wrongGuesses: 1 }));
+  assert.equal(validateWeightedScore({ name: "Alice", score: 999, maxNumber: 1000, wrongGuesses: 1 }), null);
+});
 
 test("validates names and score bounds", () => {
   assert.deepEqual(validateScore({ name: " Alice ", score: 9 }), { name: "Alice", key: "alice", score: 9 });

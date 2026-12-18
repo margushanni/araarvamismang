@@ -1,8 +1,13 @@
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist/server", { recursive: true });
 await mkdir("dist/.openai", { recursive: true });
-await cp("worker/index.js", "dist/server/index.js");
+const worker = await readFile("worker/index.js", "utf8");
+const scoring = await readFile("worker/scoring.js", "utf8");
+await writeFile("dist/server/index.js", worker.replace(
+  'import { calculateScore } from "./scoring.js";',
+  scoring.replace("export function", "function")
+));
 await cp(".openai/hosting.json", "dist/.openai/hosting.json");
 await cp("drizzle", "dist/drizzle", { recursive: true });

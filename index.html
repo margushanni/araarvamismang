@@ -96,7 +96,7 @@
 <body>
   <main>
     <h1>Äraarvamismäng</h1>
-    <p class="intro">Vali arvamise ülempiir ja arva ära salajane number. Alustad 10 punktiga ning iga vale vastus vähendab skoori ühe punkti võrra.</p>
+    <p class="intro">Vali ülempiir ja arva ära salajane number. Skoor algab nullist. Õige vastusega teenid kuni valitud ülempiiri jagu punkte. Iga vale arvamine vähendab teenitavat skoori.</p>
 
     <section id="start-panel" class="panel" aria-labelledby="start-heading">
       <h2 id="start-heading">Alusta mängu</h2>
@@ -117,7 +117,8 @@
     <section id="game-panel" class="panel hidden" aria-labelledby="game-heading">
       <h2 id="game-heading">Sinu kord</h2>
       <p id="player-line" class="player-line"></p>
-      <p class="score-line">Skoor: <span id="current-score">10</span></p>
+      <p class="score-line">Skoor: <span id="current-score">0</span></p>
+      <p class="player-line">Võimalik skoor: <span id="possible-score">0</span> · Valed arvamised: <span id="wrong-guesses">0</span></p>
       <form id="guess-form">
         <label for="guess-input">Mis number see on?</label>
         <div class="form-row">
@@ -145,18 +146,26 @@
       <ol id="leaderboard-list"></ol>
       <p id="leaderboard-empty" class="empty hidden">Edetabel on veel tühi.</p>
       <p id="leaderboard-status" class="empty" role="status"></p>
+      <details>
+        <summary>Varasem edetabel</summary>
+        <p class="empty">Varasema punktiarvestuse tulemused.</p>
+        <ol id="legacy-list"></ol>
+      </details>
     </section>
   </main>
 
-  <script>
-    const LEADERBOARD_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard.json";
+  <script type="module">
+    import { calculateScore } from "./receiver/worker/scoring.js";
+    const LEADERBOARD_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard-v2.json";
+    const LEGACY_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard.json";
     const SCORES_API = "https://araarvamismang-tulemused.stoutdart257.chatgpt.site/scores";
     const QUEUE_KEY = "araarvamismang-ootel-tulemused";
     let savedScores = [];
     let playerName = "";
     let secretNumber = 0;
     let maxNumber = 10;
-    let score = 10;
+    let score = 0;
+    let wrongGuesses = 0;
     let gameActive = false;
 
     const startPanel = document.querySelector("#start-panel");
@@ -187,7 +196,8 @@
         while (queue.length) {
           const entry = queue[0];
           if (entry === lastSubmission) saveStatus.textContent = "Salvestan tulemust…";
-          const response = await fetch(SCORES_API, {
+          const endpoint = Number.isInteger(entry.maxNumber) ? SCORES_API + "-v2" : SCORES_API;
+          const response = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(entry),
@@ -208,7 +218,7 @@
     async function loadLeaderboard() {
       const status = document.querySelector("#leaderboard-status");
       status.textContent = "Laadin edetabelit…";
-      const sources = await Promise.allSettled([LEADERBOARD_URL, SCORES_API].map(async (url) => {
+      const sources = await Promise.allSettled([LEADERBOARD_URL, SCORES_API + "-v2"].map(async (url) => {
         const response = await fetch(url, { cache: "no-store" });
         if (!response.ok) throw new Error("Laadimine ebaõnnestus.");
         const scores = await response.json();
@@ -232,6 +242,27 @@
       savedScores = [...merged.values()];
       renderLeaderboard();
       status.textContent = sources[1].status === "rejected" ? "Värske edetabel pole praegu saadaval." : "";
+    }
+
+    async function loadLegacyLeaderboard() {
+      try {
+        const response = await fetch(LEGACY_URL);
+        if (!response.ok) return;
+        const entries = await response.json();
+        if (!Array.isArray(entries)) return;
+        const list = document.querySelector("#legacy-list");
+        for (const entry of entries) {
+          if (!entry || typeof entry.name !== "string" || !Number.isInteger(entry.score)) continue;
+          const item = document.createElement("li");
+          item.textContent = `${entry.name} — ${entry.score} p`;
+          list.append(item);
+        }
+      } catch { /* Varasema edetabeli tõrge ei peata mängu. */ }
+    }
+
+    function updatePossibleScore() {
+      document.querySelector("#possible-score").textContent = calculateScore(maxNumber, wrongGuesses);
+      document.querySelector("#wrong-guesses").textContent = wrongGuesses;
     }
 
     function renderLeaderboard() {
@@ -258,11 +289,13 @@
       playerName = name.trim() || "Mängija";
       maxNumber = selectedMaximum;
       secretNumber = Math.floor(Math.random() * maxNumber) + 1;
-      score = 10;
+      score = 0;
+      wrongGuesses = 0;
       gameActive = true;
 
       document.querySelector("#player-line").textContent = `${playerName}, arva ära number vahemikus 1–${maxNumber}!`;
       document.querySelector("#current-score").textContent = score;
+      updatePossibleScore();
       hint.textContent = "";
       hint.classList.remove("error");
       guessInput.value = "";
@@ -279,7 +312,7 @@
 
       saveStatus.textContent = "";
       if (won) {
-        lastSubmission = { name: playerName, score };
+        lastSubmission = { name: playerName, score, maxNumber, wrongGuesses };
         queue.push(lastSubmission);
         storeQueue();
         saveStatus.textContent = "Salvestan tulemust…";
@@ -319,12 +352,13 @@
 
       hint.classList.remove("error");
       if (guess < secretNumber) {
-        score--;
-        hint.textContent = "Number on suurem! Kaotasid 1 punkti.";
+        wrongGuesses++;
+        hint.textContent = "Number on suurem!";
       } else if (guess > secretNumber) {
-        score--;
-        hint.textContent = "Number on väiksem! Kaotasid 1 punkti.";
+        wrongGuesses++;
+        hint.textContent = "Number on väiksem!";
       } else {
+        score = calculateScore(maxNumber, wrongGuesses);
         hint.textContent = "Õige vastus!";
         document.querySelector("#current-score").textContent = score;
         finishGame(true);
@@ -332,6 +366,7 @@
       }
 
       document.querySelector("#current-score").textContent = score;
+      updatePossibleScore();
       guessInput.value = "";
       guessInput.focus();
     });
@@ -345,6 +380,7 @@
     });
 
     loadLeaderboard();
+    loadLegacyLeaderboard();
     sendPendingScores();
     window.addEventListener("online", sendPendingScores);
     setInterval(sendPendingScores, 30000);
