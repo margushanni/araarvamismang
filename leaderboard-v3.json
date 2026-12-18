@@ -6,6 +6,12 @@
     "wrongGuesses": 6
   },
   {
+    "name": "rikster",
+    "score": 459,
+    "maxNumber": 50,
+    "wrongGuesses": 2
+  },
+  {
     "name": "Liina",
     "score": 394,
     "maxNumber": 100,
