@@ -1,2 +1,4 @@
 skoorid.json
 .worktrees/
+__pycache__/
+*.pyc

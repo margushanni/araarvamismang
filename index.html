@@ -135,35 +135,24 @@
       <p id="final-result" class="result" role="status"></p>
       <div class="actions">
         <button id="replay-button" type="button">Mängi uuesti</button>
+        <button id="submit-score" class="secondary hidden" type="button">Saada tulemus GitHubi</button>
       </div>
+      <p id="submit-help" class="empty hidden">Logi GitHubi sisse ja vajuta avaneval lehel „Submit new issue“. Tulemus lisatakse sinu GitHubi kasutajanimega.</p>
     </section>
 
     <section class="leaderboard" aria-labelledby="leaderboard-heading">
-      <h2 id="leaderboard-heading">Edetabel</h2>
+      <h2 id="leaderboard-heading">Ühine GitHubi edetabel</h2>
       <ol id="leaderboard-list"></ol>
       <p id="leaderboard-empty" class="empty hidden">Edetabel on veel tühi.</p>
+      <p id="leaderboard-status" class="empty" role="status"></p>
+      <p><a href="https://github.com/margushanni/araarvamismang/blob/main/leaderboard.json">Vaata edetabelit GitHubis</a></p>
     </section>
   </main>
 
   <script>
-    const STORAGE_KEY = "araarvamismang-skoorid";
-    const initialScores = [];
-
-    function loadScores() {
-      try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored === null) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(initialScores));
-          return [...initialScores];
-        }
-        const parsed = JSON.parse(stored);
-        return Array.isArray(parsed) ? parsed : [...initialScores];
-      } catch {
-        return [...initialScores];
-      }
-    }
-
-    let savedScores = loadScores();
+    const REPOSITORY_URL = "https://github.com/margushanni/araarvamismang";
+    const LEADERBOARD_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard.json";
+    let savedScores = [];
     let playerName = "";
     let secretNumber = 0;
     let maxNumber = 10;
@@ -178,6 +167,30 @@
     const playerNameInput = document.querySelector("#player-name");
     const guessInput = document.querySelector("#guess-input");
     const hint = document.querySelector("#hint");
+
+    async function loadLeaderboard() {
+      const status = document.querySelector("#leaderboard-status");
+      status.textContent = "Laadin edetabelit…";
+      try {
+        const response = await fetch(LEADERBOARD_URL, { cache: "no-store" });
+        if (!response.ok) throw new Error("Edetabeli laadimine ebaõnnestus.");
+        const scores = await response.json();
+        if (!Array.isArray(scores)) throw new Error("Vigane edetabel.");
+        savedScores = scores.filter((entry) => entry && typeof entry.name === "string" && Number.isInteger(entry.score));
+        renderLeaderboard();
+        status.textContent = "";
+      } catch {
+        status.textContent = "Edetabelit ei õnnestunud laadida. Proovi lehte värskendada.";
+        document.querySelector("#leaderboard-empty").classList.add("hidden");
+      }
+    }
+
+    function openScoreSubmission() {
+      const url = new URL(REPOSITORY_URL + "/issues/new");
+      url.searchParams.set("title", `Tulemus: ${score}`);
+      url.searchParams.set("body", "Soovin lisada võidetud mängu tulemuse ühisesse edetabelisse.");
+      window.open(url.toString(), "_blank", "noopener,noreferrer");
+    }
 
     function renderLeaderboard() {
       const list = document.querySelector("#leaderboard-list");
@@ -222,28 +235,15 @@
       if (!gameActive) return;
       gameActive = false;
 
-      const existingIndex = savedScores.findIndex(
-        (player) => player.name.trim().toLowerCase() === playerName.toLowerCase()
-      );
-
-      if (existingIndex === -1) {
-        savedScores.push({ name: playerName, score });
-      } else if (score > savedScores[existingIndex].score) {
-        savedScores[existingIndex].score = score;
-      }
-
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(savedScores));
-      } catch {
-        // Mäng saab lõppeda ka siis, kui brauseri salvestus pole saadaval.
-      }
+      const canSubmit = won;
+      document.querySelector("#submit-score").classList.toggle("hidden", !canSubmit);
+      document.querySelector("#submit-help").classList.toggle("hidden", !canSubmit);
 
       document.querySelector("#final-result").textContent = won
         ? `${playerName}, õige vastus! Sinu skoor: ${score} punkti.`
         : `${playerName}, mäng lõpetatud. Sinu skoor: ${score} punkti.`;
       gamePanel.classList.add("hidden");
       resultPanel.classList.remove("hidden");
-      renderLeaderboard();
     }
 
     startForm.addEventListener("submit", (event) => {
@@ -290,6 +290,7 @@
     });
 
     document.querySelector("#quit-button").addEventListener("click", () => finishGame(false));
+    document.querySelector("#submit-score").addEventListener("click", openScoreSubmission);
     document.querySelector("#replay-button").addEventListener("click", () => {
       resultPanel.classList.add("hidden");
       startPanel.classList.remove("hidden");
@@ -297,7 +298,7 @@
       playerNameInput.focus();
     });
 
-    renderLeaderboard();
+    loadLeaderboard();
   </script>
 </body>
 </html>
