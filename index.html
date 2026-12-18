@@ -105,6 +105,7 @@
         <div class="form-row">
           <input id="player-name" name="playerName" maxlength="30" autocomplete="name" required placeholder="Sisesta nimi">
         </div>
+        <p class="empty">Nimi ja võidetud mängu skoor lisatakse avalikku edetabelisse.</p>
         <label for="max-number" style="margin-top: 16px">Suurim võimalik number</label>
         <div class="form-row">
           <input id="max-number" name="maxNumber" type="number" min="2" max="1000" step="1" value="10" required>
@@ -135,9 +136,8 @@
       <p id="final-result" class="result" role="status"></p>
       <div class="actions">
         <button id="replay-button" type="button">Mängi uuesti</button>
-        <button id="submit-score" class="secondary hidden" type="button">Saada tulemus GitHubi</button>
       </div>
-      <p id="submit-help" class="empty hidden">Logi GitHubi sisse ja vajuta avaneval lehel „Submit new issue“. Tulemus lisatakse sinu GitHubi kasutajanimega.</p>
+      <p id="save-status" class="empty" role="status" aria-live="polite"></p>
     </section>
 
     <section class="leaderboard" aria-labelledby="leaderboard-heading">
@@ -150,8 +150,9 @@
   </main>
 
   <script>
-    const REPOSITORY_URL = "https://github.com/margushanni/araarvamismang";
     const LEADERBOARD_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard.json";
+    const SCORES_API = "https://araarvamismang-tulemused.stoutdart257.chatgpt.site/scores";
+    const QUEUE_KEY = "araarvamismang-ootel-tulemused";
     let savedScores = [];
     let playerName = "";
     let secretNumber = 0;
@@ -167,29 +168,71 @@
     const playerNameInput = document.querySelector("#player-name");
     const guessInput = document.querySelector("#guess-input");
     const hint = document.querySelector("#hint");
+    const saveStatus = document.querySelector("#save-status");
+    let sending = false;
+    let lastSubmission = null;
+    let queue = [];
+    try {
+      const stored = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+      if (Array.isArray(stored)) queue = stored.filter((item) => item && typeof item.name === "string" && Number.isInteger(item.score));
+    } catch { /* Salvestus võib olla keelatud. */ }
+
+    function storeQueue() {
+      try { localStorage.setItem(QUEUE_KEY, JSON.stringify(queue)); } catch { /* Jätkame mälus. */ }
+    }
+
+    async function sendPendingScores() {
+      if (sending || !queue.length) return;
+      sending = true;
+      try {
+        while (queue.length) {
+          const entry = queue[0];
+          if (entry === lastSubmission) saveStatus.textContent = "Salvestan tulemust…";
+          const response = await fetch(SCORES_API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(entry),
+          });
+          if (!response.ok) throw new Error("Saatmine ebaõnnestus.");
+          queue.shift();
+          storeQueue();
+          if (entry === lastSubmission) saveStatus.textContent = "Tulemus salvestati edetabelisse.";
+        }
+        await loadLeaderboard();
+      } catch {
+        if (queue.includes(lastSubmission)) saveStatus.textContent = "Saatmine ebaõnnestus. Proovin automaatselt uuesti.";
+      } finally {
+        sending = false;
+      }
+    }
 
     async function loadLeaderboard() {
       const status = document.querySelector("#leaderboard-status");
       status.textContent = "Laadin edetabelit…";
-      try {
-        const response = await fetch(LEADERBOARD_URL, { cache: "no-store" });
-        if (!response.ok) throw new Error("Edetabeli laadimine ebaõnnestus.");
+      const sources = await Promise.allSettled([LEADERBOARD_URL, SCORES_API].map(async (url) => {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) throw new Error("Laadimine ebaõnnestus.");
         const scores = await response.json();
         if (!Array.isArray(scores)) throw new Error("Vigane edetabel.");
-        savedScores = scores.filter((entry) => entry && typeof entry.name === "string" && Number.isInteger(entry.score));
-        renderLeaderboard();
-        status.textContent = "";
-      } catch {
+        return scores;
+      }));
+      const merged = new Map();
+      for (const source of sources) {
+        if (source.status !== "fulfilled") continue;
+        for (const entry of source.value) {
+          if (!entry || typeof entry.name !== "string" || !Number.isInteger(entry.score)) continue;
+          const key = entry.name.trim().normalize("NFC").toLowerCase();
+          if (!merged.has(key) || entry.score > merged.get(key).score) merged.set(key, entry);
+        }
+      }
+      if (sources.every((source) => source.status === "rejected")) {
         status.textContent = "Edetabelit ei õnnestunud laadida. Proovi lehte värskendada.";
         document.querySelector("#leaderboard-empty").classList.add("hidden");
+        return;
       }
-    }
-
-    function openScoreSubmission() {
-      const url = new URL(REPOSITORY_URL + "/issues/new");
-      url.searchParams.set("title", `Tulemus: ${score}`);
-      url.searchParams.set("body", "Soovin lisada võidetud mängu tulemuse ühisesse edetabelisse.");
-      window.open(url.toString(), "_blank", "noopener,noreferrer");
+      savedScores = [...merged.values()];
+      renderLeaderboard();
+      status.textContent = sources[1].status === "rejected" ? "Värske edetabel pole praegu saadaval." : "";
     }
 
     function renderLeaderboard() {
@@ -235,9 +278,14 @@
       if (!gameActive) return;
       gameActive = false;
 
-      const canSubmit = won;
-      document.querySelector("#submit-score").classList.toggle("hidden", !canSubmit);
-      document.querySelector("#submit-help").classList.toggle("hidden", !canSubmit);
+      saveStatus.textContent = "";
+      if (won) {
+        lastSubmission = { name: playerName, score };
+        queue.push(lastSubmission);
+        storeQueue();
+        saveStatus.textContent = "Salvestan tulemust…";
+        sendPendingScores();
+      }
 
       document.querySelector("#final-result").textContent = won
         ? `${playerName}, õige vastus! Sinu skoor: ${score} punkti.`
@@ -290,7 +338,6 @@
     });
 
     document.querySelector("#quit-button").addEventListener("click", () => finishGame(false));
-    document.querySelector("#submit-score").addEventListener("click", openScoreSubmission);
     document.querySelector("#replay-button").addEventListener("click", () => {
       resultPanel.classList.add("hidden");
       startPanel.classList.remove("hidden");
@@ -299,6 +346,9 @@
     });
 
     loadLeaderboard();
+    sendPendingScores();
+    window.addEventListener("online", sendPendingScores);
+    setInterval(sendPendingScores, 30000);
   </script>
 </body>
 </html>

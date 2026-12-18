@@ -1,0 +1,5 @@
+CREATE TABLE scores (
+  name_key TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  score INTEGER NOT NULL
+);

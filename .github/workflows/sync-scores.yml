@@ -1,24 +1,22 @@
-name: Ühine edetabel
+name: Sünkroniseeri edetabel
 
 on:
-  issues:
-    types: [opened]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
-  issues: write
 
 jobs:
-  record:
-    if: "startsWith(github.event.issue.title, 'Tulemus: ')"
+  sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-      - name: Salvesta tulemus
-        id: save
+      - name: Uuenda GitHubi edetabelit
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
@@ -26,10 +24,7 @@ jobs:
           for attempt in 1 2 3 4 5; do
             git fetch origin main
             git checkout -f -B main origin/main
-            python3 scripts/record_score.py
-            if grep -q '^accepted=false$' "$GITHUB_OUTPUT"; then
-              exit 0
-            fi
+            python3 scripts/sync_scores.py
             if git diff --quiet -- leaderboard.json; then
               exit 0
             fi
@@ -40,12 +35,5 @@ jobs:
             fi
             sleep "$attempt"
           done
-          echo "Edetabeli salvestamine ebaõnnestus." >&2
+          echo "Edetabeli sünkroniseerimine ebaõnnestus." >&2
           exit 1
-      - name: Sulge töödeldud tulemus
-        if: steps.save.outputs.accepted == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          GH_REPO: ${{ github.repository }}
-        run: gh issue close "$ISSUE_NUMBER" --reason completed

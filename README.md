@@ -1,21 +1,20 @@
 # Äraarvamismäng
 
-Arva ära juhuslik arv mängija valitud vahemikus. Alustad 10 punktiga ja iga vale vastus vähendab skoori ühe võrra.
+Ava [mäng GitHub Pagesis](https://margushanni.github.io/araarvamismang/) arvutis või telefonis. Vali ülempiir vahemikus 2–1000 ja arva salajane number ära. Alustad 10 punktiga ning iga vale vastus vähendab skoori ühe võrra.
 
-## Mängimine
+## Edetabel
 
-Ava [mäng GitHub Pagesis](https://margushanni.github.io/araarvamismang/) arvutis või telefonis. Vali ülempiir vahemikus 2–1000 ja arva salajane number ära. Mängu saab avada ka kohalikult failist `index.html`. Edetabeli lugemiseks on vaja internetiühendust.
+Võidetud mängu skoor saadetakse automaatselt koos sisestatud nimega [tulemuste teenusesse](https://araarvamismang-tulemused.stoutdart257.chatgpt.site/scores). Nimi ja skoor on avalikud. GitHubi kontot pole mängimiseks vaja. Iga nime kohta säilib parim tulemus.
 
-## Ühine edetabel
+Mäng loeb värskeid tulemusi teenusest ja varasemaid tulemusi [GitHubi edetabelist](leaderboard.json). GitHub Actions kopeerib tulemused faili ligikaudu iga 15 minuti järel. Ajakava võib GitHubis viibida. Saatmisvea korral proovib mäng uuesti iga 30 sekundi järel ning järgmisel avamisel, kui brauseri kohalik salvestus on saadaval.
 
-Mängu avamisel laaditakse tulemused failist [leaderboard.json](leaderboard.json). Pärast võitu vajuta „Saada tulemus GitHubi“, logi GitHubi sisse ja kinnita avaneval lehel „Submit new issue“. GitHub Actions salvestab tulemuse GitHubi kasutajanime alla ja sulgeb tulemuse issue. Iga konto kohta säilib parim tulemus. Värskenda mängu lehte, et näha uuendatud edetabelit.
+Nimi ja skoor pärinevad mängija brauserist ning neid saab võltsida. Teenus kontrollib sisendi vormingut ja skoori ülempiiri. Katkestatud mängu tulemust ei saadeta.
 
-Tulemus esitatakse avalikult ning GitHubi konto nimi ja skoor on nähtavad. Skoor pärineb brauserist ja seda saab käsitsi võltsida. Töövoog kontrollib skoori vormingut ja ülempiiri. Katkestatud mängu tulemust ei saadeta.
+## Tehniline info
 
-## Seadistus ja kontroll
-
-GitHub Pages peab avaldama haru `main` juurkausta. GitHub Actions peab olema lubatud ning töövool peab olema õigus kirjutada repositooriumi ja sulgeda issuesid. Harukaitse peab lubama töövool edetabeli muudatusi harusse `main` kirjutada. Töövoog asub failis `.github/workflows/leaderboard.yml` ja tulemuse töötlemine failis `scripts/record_score.py`.
-
-Käivitada saab testid käsuga `python -m unittest discover -s tests`. Tervikliku kontrolli jaoks mängi Pagesi lehel voor lõpuni, saada tulemus ning kontrolli Actionsi käivitust ja edetabeli värskendumist.
+- `receiver/` sisaldab Sitesi vastuvõtuteenuse lähtekoodi, D1 migratsiooni ja ehitusskripti. Teenuse avaldamine toimub Sitesi kaudu. GitHubi koopia uuendamine üksi teenust ei avalda.
+- `.github/workflows/sync-scores.yml` käivitab `scripts/sync_scores.py` ning säilitab iga nime parima tulemuse. Töövoog vajab õigust kirjutada harusse `main`.
+- `python -m unittest discover -s tests` kontrollib sünkroniseerimist. Teenuse testid saab käivitada kaustas `receiver` käsuga `npm test`.
+- GitHub Pages avaldab haru `main` juurkausta.
 
 `index.ts` on käsureaversioon, mis kasutab eraldi kohalikku faili `skoorid.json`. See fail on Gitist välja jäetud.
