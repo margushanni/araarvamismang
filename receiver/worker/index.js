@@ -1,4 +1,4 @@
-import { calculateScore } from "./scoring.js";
+import { calculateScore, calculatePreviousScore } from "./scoring.js";
 
 const GAME_ORIGIN = "https://margushanni.github.io";
 const MAX_BODY_BYTES = 1024;
@@ -29,14 +29,14 @@ export function validateScore(value) {
   return { name, key: name.toLowerCase(), score: value.score };
 }
 
-export function validateWeightedScore(value) {
+export function validateWeightedScore(value, calculate = calculatePreviousScore) {
   if (!value || typeof value.name !== "string") return null;
   const name = value.name.trim().normalize("NFC");
   if (!name || name.length > 30 || /[\u0000-\u001f\u007f]/u.test(name)) return null;
   const { maxNumber, wrongGuesses, score } = value;
   if (!Number.isInteger(maxNumber) || maxNumber < 2 || maxNumber > 1000 ||
       !Number.isInteger(wrongGuesses) || wrongGuesses < 0 || wrongGuesses > 1000000 ||
-      !Number.isInteger(score) || score !== calculateScore(maxNumber, wrongGuesses)) return null;
+      !Number.isInteger(score) || score !== calculate(maxNumber, wrongGuesses)) return null;
   return { name, key: name.toLowerCase(), score, maxNumber, wrongGuesses };
 }
 
@@ -45,12 +45,19 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
     const weighted = url.pathname === "/scores-v2";
-    if (url.pathname !== "/scores" && !weighted) return reply({ service: "Äraarvamismängu edetabel" }, 200, origin);
+    const difficultyWeighted = url.pathname === "/scores-v3";
+    if (url.pathname !== "/scores" && !weighted && !difficultyWeighted) return reply({ service: "Äraarvamismängu edetabel" }, 200, origin);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: headers(origin) });
     }
     try {
       if (request.method === "GET") {
+        if (difficultyWeighted) {
+          const rows = await env.DB.prepare(
+            "SELECT name, score, max_number AS maxNumber, wrong_guesses AS wrongGuesses FROM scores_v3 ORDER BY score DESC, name_key ASC LIMIT 10000"
+          ).all();
+          return reply(rows.results, 200, origin);
+        }
         if (weighted) {
           const rows = await env.DB.prepare(
             "SELECT name, score, max_number AS maxNumber, wrong_guesses AS wrongGuesses FROM scores_v2 ORDER BY score DESC, name_key ASC LIMIT 10000"
@@ -87,7 +94,17 @@ export default {
       let value;
       try { value = JSON.parse(new TextDecoder().decode(bytes)); }
       catch { return reply({ error: "Vigane tulemus." }, 400, origin); }
-      if (weighted) {
+      if (weighted || difficultyWeighted) {
+        if (difficultyWeighted) {
+          const entry = validateWeightedScore(value, calculateScore);
+          if (!entry) return reply({ error: "Vigane nimi või skoor." }, 400, origin);
+          await env.DB.prepare(
+            "INSERT INTO scores_v3 (name_key, name, score, max_number, wrong_guesses) VALUES (?, ?, ?, ?, ?) " +
+            "ON CONFLICT(name_key) DO UPDATE SET score = excluded.score, max_number = excluded.max_number, " +
+            "wrong_guesses = excluded.wrong_guesses WHERE excluded.score > scores_v3.score"
+          ).bind(entry.key, entry.name, entry.score, entry.maxNumber, entry.wrongGuesses).run();
+          return reply({ ok: true }, 200, origin);
+        }
         const entry = validateWeightedScore(value);
         if (!entry) return reply({ error: "Vigane nimi või skoor." }, 400, origin);
         await env.DB.prepare(

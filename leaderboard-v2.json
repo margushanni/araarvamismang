@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "name": "Margus2",
+    "score": 100,
+    "maxNumber": 1000,
+    "wrongGuesses": 9
+  },
+  {
+    "name": "Margus1",
+    "score": 14,
+    "maxNumber": 100,
+    "wrongGuesses": 6
+  },
+  {
+    "name": "Margus",
+    "score": 5,
+    "maxNumber": 10,
+    "wrongGuesses": 2
+  }
+]

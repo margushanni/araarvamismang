@@ -6,8 +6,8 @@ await mkdir("dist/.openai", { recursive: true });
 const worker = await readFile("worker/index.js", "utf8");
 const scoring = await readFile("worker/scoring.js", "utf8");
 await writeFile("dist/server/index.js", worker.replace(
-  'import { calculateScore } from "./scoring.js";',
-  scoring.replace("export function", "function")
+  'import { calculateScore, calculatePreviousScore } from "./scoring.js";',
+  scoring.replaceAll("export function", "function")
 ));
 await cp(".openai/hosting.json", "dist/.openai/hosting.json");
 await cp("drizzle", "dist/drizzle", { recursive: true });

@@ -26,10 +26,11 @@ jobs:
             git checkout -f -B main origin/main
             python3 scripts/sync_scores.py
             python3 scripts/sync_weighted_scores.py
-            if git diff --quiet -- leaderboard.json leaderboard-v2.json; then
+            python3 -m scripts.sync_difficulty_scores
+            if git diff --quiet -- leaderboard.json leaderboard-v2.json leaderboard-v3.json; then
               exit 0
             fi
-            git add leaderboard.json leaderboard-v2.json
+            git add leaderboard.json leaderboard-v2.json leaderboard-v3.json
             git commit -m "Update shared leaderboard"
             if git push origin HEAD:main; then
               exit 0

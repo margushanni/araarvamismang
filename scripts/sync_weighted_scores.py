@@ -13,7 +13,7 @@ def calculate_score(maximum, wrong):
     return (2 * maximum * max(0, steps - wrong) + steps) // (2 * steps)
 
 
-def merge_weighted_scores(*sources):
+def merge_weighted_scores(*sources, calculate=calculate_score):
     best = {}
     for source in sources:
         if not isinstance(source, list):
@@ -29,7 +29,7 @@ def merge_weighted_scores(*sources):
                 continue
             if type(wrong) is not int or not 0 <= wrong <= 1000000:
                 continue
-            if score != calculate_score(maximum, wrong):
+            if score != calculate(maximum, wrong):
                 continue
             name = unicodedata.normalize("NFC", name.strip())
             if not name or len(name) > 30 or any(ord(char) < 32 or ord(char) == 127 for char in name):

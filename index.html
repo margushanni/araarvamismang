@@ -96,7 +96,11 @@
 <body>
   <main>
     <h1>Äraarvamismäng</h1>
-    <p class="intro">Vali ülempiir ja arva ära salajane number. Skoor algab nullist. Õige vastusega teenid kuni valitud ülempiiri jagu punkte. Iga vale arvamine vähendab teenitavat skoori.</p>
+    <p class="intro">Vali ülempiir ja arva ära salajane number. Baasskoor on 1000 punkti. Suurem vahemik annab suurema raskuskaalu ning iga vale arvamine vähendab võimalikku skoori 10% võrra.</p>
+    <details class="empty" style="margin-bottom: 20px">
+      <summary>Kuidas punkte arvestatakse?</summary>
+      <p>Raskuskaal kasvab logaritmiliselt. Ülempiiriga 10 on maksimum 333, ülempiiriga 100 on maksimum 667 ja ülempiiriga 1000 on maksimum 1000 punkti. Iga vale arvamine korrutab allesjäänud võimaliku skoori 0,9-ga. Lõpptulemus ümardatakse täisarvuks.</p>
+    </details>
 
     <section id="start-panel" class="panel" aria-labelledby="start-heading">
       <h2 id="start-heading">Alusta mängu</h2>
@@ -148,7 +152,9 @@
       <p id="leaderboard-status" class="empty" role="status"></p>
       <details>
         <summary>Varasem edetabel</summary>
-        <p class="empty">Varasema punktiarvestuse tulemused.</p>
+        <p class="empty">Eelmise kaalutud arvestuse tulemused.</p>
+        <ol id="previous-list"></ol>
+        <p class="empty">Algse punktiarvestuse tulemused.</p>
         <ol id="legacy-list"></ol>
       </details>
     </section>
@@ -156,8 +162,9 @@
 
   <script type="module">
     import { calculateScore } from "./receiver/worker/scoring.js";
-    const LEADERBOARD_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard-v2.json";
+    const LEADERBOARD_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard-v3.json";
     const LEGACY_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard.json";
+    const PREVIOUS_URL = "https://raw.githubusercontent.com/margushanni/araarvamismang/main/leaderboard-v2.json";
     const SCORES_API = "https://araarvamismang-tulemused.stoutdart257.chatgpt.site/scores";
     const QUEUE_KEY = "araarvamismang-ootel-tulemused";
     let savedScores = [];
@@ -196,7 +203,8 @@
         while (queue.length) {
           const entry = queue[0];
           if (entry === lastSubmission) saveStatus.textContent = "Salvestan tulemust…";
-          const endpoint = Number.isInteger(entry.maxNumber) ? SCORES_API + "-v2" : SCORES_API;
+          const endpoint = entry.scoringVersion === 3 ? SCORES_API + "-v3"
+            : Number.isInteger(entry.maxNumber) ? SCORES_API + "-v2" : SCORES_API;
           const response = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -218,7 +226,7 @@
     async function loadLeaderboard() {
       const status = document.querySelector("#leaderboard-status");
       status.textContent = "Laadin edetabelit…";
-      const sources = await Promise.allSettled([LEADERBOARD_URL, SCORES_API + "-v2"].map(async (url) => {
+      const sources = await Promise.allSettled([LEADERBOARD_URL, SCORES_API + "-v3"].map(async (url) => {
         const response = await fetch(url, { cache: "no-store" });
         if (!response.ok) throw new Error("Laadimine ebaõnnestus.");
         const scores = await response.json();
@@ -245,19 +253,21 @@
     }
 
     async function loadLegacyLeaderboard() {
-      try {
-        const response = await fetch(LEGACY_URL);
-        if (!response.ok) return;
-        const entries = await response.json();
-        if (!Array.isArray(entries)) return;
-        const list = document.querySelector("#legacy-list");
-        for (const entry of entries) {
-          if (!entry || typeof entry.name !== "string" || !Number.isInteger(entry.score)) continue;
-          const item = document.createElement("li");
-          item.textContent = `${entry.name} — ${entry.score} p`;
-          list.append(item);
-        }
-      } catch { /* Varasema edetabeli tõrge ei peata mängu. */ }
+      for (const [url, selector] of [[PREVIOUS_URL, "#previous-list"], [LEGACY_URL, "#legacy-list"]]) {
+        try {
+          const response = await fetch(url);
+          if (!response.ok) continue;
+          const entries = await response.json();
+          if (!Array.isArray(entries)) continue;
+          const list = document.querySelector(selector);
+          for (const entry of entries) {
+            if (!entry || typeof entry.name !== "string" || !Number.isInteger(entry.score)) continue;
+            const item = document.createElement("li");
+            item.textContent = `${entry.name} — ${entry.score} p`;
+            list.append(item);
+          }
+        } catch { /* Varasema edetabeli tõrge ei peata mängu. */ }
+      }
     }
 
     function updatePossibleScore() {
@@ -312,7 +322,7 @@
 
       saveStatus.textContent = "";
       if (won) {
-        lastSubmission = { name: playerName, score, maxNumber, wrongGuesses };
+        lastSubmission = { name: playerName, score, maxNumber, wrongGuesses, scoringVersion: 3 };
         queue.push(lastSubmission);
         storeQueue();
         saveStatus.textContent = "Salvestan tulemust…";

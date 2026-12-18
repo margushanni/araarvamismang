@@ -40,6 +40,6 @@ test("a round awards weighted points and submits them", async () => {
   element("#guess-input").value = "501";
   element("#guess-form").listeners.submit({ preventDefault() {} });
   assert.equal(element("#current-score").textContent, 900);
-  assert.deepEqual(posts, [{ name: "Alice", score: 900, maxNumber: 1000, wrongGuesses: 1 }]);
+  assert.deepEqual(posts, [{ name: "Alice", score: 900, maxNumber: 1000, wrongGuesses: 1, scoringVersion: 3 }]);
   await new Promise((resolve) => setImmediate(resolve));
 });

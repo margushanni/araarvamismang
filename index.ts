@@ -11,7 +11,7 @@ type PlayerScore = {
 let savedScores: PlayerScore[] = [];
 
 try {
-  const storedScores = readFileSync("skoorid-v2.json", "utf8");
+  const storedScores = readFileSync("skoorid-v3.json", "utf8");
   savedScores = JSON.parse(storedScores) as PlayerScore[];
   if (!Array.isArray(savedScores)) {
     savedScores = [];
@@ -78,7 +78,7 @@ while (playAgain) {
   }
 
   if (won) {
-    writeFileSync("skoorid-v2.json", JSON.stringify(savedScores, null, 2), "utf8");
+    writeFileSync("skoorid-v3.json", JSON.stringify(savedScores, null, 2), "utf8");
     console.log("Skoor salvestati.");
   }
 
