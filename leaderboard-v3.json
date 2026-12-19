@@ -22,5 +22,11 @@
     "score": 314,
     "maxNumber": 1000,
     "wrongGuesses": 11
+  },
+  {
+    "name": "Maret",
+    "score": 197,
+    "maxNumber": 50,
+    "wrongGuesses": 10
   }
 ]
